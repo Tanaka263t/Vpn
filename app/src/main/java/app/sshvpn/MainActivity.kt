@@ -141,13 +141,17 @@ class MainActivity : Activity() {
 
         val c = Config.load(this)
         protocolSpinner.setSelection(Config.protocols.indexOf(c.protocol).coerceAtLeast(0))
-        sshFields = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        sshFields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(12))
+        }
         addField(sshFields, "host", "Edge server", c.host)
         addField(sshFields, "port", "Port", c.port.toString(), number = true)
         addField(sshFields, "sni", "SNI", c.sni)
         addField(sshFields, "payload", "Payload (empty = none)", c.payload)
         addField(sshFields, "user", "SSH username", c.user)
         addField(sshFields, "pass", "SSH password", c.pass, password = true)
+        applyGlass(sshFields, 18)
         settingsPanel.addView(sshFields)
 
         settingsPanel.addView(TextView(this).apply {
