@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -163,6 +164,28 @@ class MainActivity : Activity() {
             text = Logger.all().asReversed().joinToString("\n")
         }
         root.addView(logView)
+
+        root.addView(TextView(this).apply {
+            text = "Built by Tanaka"
+            textSize = 16f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(24), 0, dp(4))
+        })
+        root.addView(TextView(this).apply {
+            text = "Message on Telegram: @brendontanaka"
+            textSize = 14f
+            setTextColor(Color.rgb(56, 220, 111))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/brendontanaka")))
+                } catch (_: android.content.ActivityNotFoundException) {
+                    toast("No app can open Telegram links")
+                }
+            }
+        })
 
         Logger.listener = { line ->
             runOnUiThread { logView.text = (line + "\n" + logView.text).take(8000) }

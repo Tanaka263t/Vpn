@@ -15,7 +15,7 @@ object Logger {
         if (buf.isNotEmpty()) return
         val saved = context.getSharedPreferences("runtime", Context.MODE_PRIVATE)
             .getString("logs", "") ?: ""
-        buf.addAll(saved.lineSequence().filter { it.isNotBlank() }.takeLast(500))
+        buf.addAll(saved.lineSequence().filter { it.isNotBlank() }.toList().takeLast(500))
     }
 
     @Synchronized
