@@ -1,0 +1,5 @@
+build/
+.gradle/
+app/build/
+app/src/main/jni/hev-socks5-tunnel/
+local.properties
