@@ -1,7 +1,7 @@
 name: Build APK
 on:
   push:
-    branches: [main]
+    branches: [main, copilot/build-android-apk]
   workflow_dispatch:
 jobs:
   build:
