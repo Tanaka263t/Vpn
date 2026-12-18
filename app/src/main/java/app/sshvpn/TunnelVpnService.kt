@@ -3,6 +3,7 @@ package app.sshvpn
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.VpnService
@@ -83,6 +84,7 @@ misc:
             engineStarted = true
             Bus.set("Connected")
             Logger.log("VPN is up")
+            updateThroughputNotification(ThroughputTracker.snapshot())
             startStatsMonitor()
         } catch (e: Exception) {
             connectionFailed(e)
@@ -94,17 +96,36 @@ misc:
     private fun connectionFailed(e: Throwable) {
         val detail = e.message ?: e.javaClass.simpleName
         Logger.log("Connection failed: $detail (${e.javaClass.simpleName})")
+        val intent = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val failure = Notification.Builder(this, "vpn-events")
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setContentTitle("SSH Setup couldn't connect")
+            .setContentText(detail.take(120))
+            .setStyle(Notification.BigTextStyle().bigText(detail))
+            .setContentIntent(intent)
+            .setAutoCancel(true)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(2, failure)
         stopVpn()
     }
 
     private fun startStatsMonitor() {
         Thread({
+            var lastNotificationAt = 0L
             while (active) {
                 try {
                     Thread.sleep(1000)
                     val rx = TrafficStats.getTotalRxBytes()
                     val tx = TrafficStats.getTotalTxBytes()
-                    ThroughputTracker.sample(rx, tx)
+                    val snapshot = ThroughputTracker.sample(rx, tx)
+                    val now = System.currentTimeMillis()
+                    if (now - lastNotificationAt >= 5000) {
+                        updateThroughputNotification(snapshot)
+                        lastNotificationAt = now
+                    }
                 } catch (_: InterruptedException) {
                     break
                 } catch (e: RuntimeException) {
@@ -145,16 +166,34 @@ misc:
     private fun startFg() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("vpn", "VPN status", NotificationManager.IMPORTANCE_LOW))
-        val n: Notification = Notification.Builder(this, "vpn")
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
-            .setContentTitle("SSH Setup")
-            .setContentText("Tunnel running")
-            .setOngoing(true)
-            .build()
+        nm.createNotificationChannel(NotificationChannel("vpn-events", "VPN connection alerts", NotificationManager.IMPORTANCE_DEFAULT))
+        val n = buildOngoingNotification("Connecting…")
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(1, n)
         }
+    }
+
+    private fun buildOngoingNotification(text: String): Notification {
+        val intent = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return Notification.Builder(this, "vpn")
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setContentTitle("SSH Setup")
+            .setContentText(text)
+            .setOngoing(true)
+            .setContentIntent(intent)
+            .build()
+    }
+
+    private fun updateThroughputNotification(snapshot: ThroughputSnapshot) {
+        val current = snapshot.downloadBps + snapshot.uploadBps
+        val text = "Now ${ThroughputTracker.formatRate(current)} · peak " +
+            "${ThroughputTracker.formatRate(snapshot.peakBps)} at ${ThroughputTracker.formatTime(snapshot.peakAt)}"
+        getSystemService(NotificationManager::class.java)
+            .notify(1, buildOngoingNotification(text))
     }
 }

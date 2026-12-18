@@ -5,14 +5,17 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.ScrollView
@@ -21,6 +24,9 @@ import android.widget.Toast
 import android.widget.ArrayAdapter
 
 class MainActivity : Activity() {
+    private lateinit var scrollView: ScrollView
+    private lateinit var settingsAnchor: View
+    private lateinit var logsAnchor: View
     private lateinit var statusView: TextView
     private lateinit var logView: TextView
     private lateinit var throughputView: TextView
@@ -34,14 +40,32 @@ class MainActivity : Activity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    private fun applyGlass(view: View, radiusDp: Int = 22) {
+        view.background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.argb(76, 255, 255, 255), Color.argb(24, 255, 255, 255))
+        ).apply {
+            cornerRadius = dp(radiusDp).toFloat()
+            setStroke(dp(1), Color.argb(100, 255, 255, 255))
+        }
+        view.elevation = dp(12).toFloat()
+    }
+
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(24), dp(16), dp(24))
+        val shell = FrameLayout(this).apply {
             setBackgroundColor(Color.rgb(8, 12, 9))
         }
-        setContentView(ScrollView(this).apply { addView(root) })
+        setContentView(shell)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(24), dp(16), dp(112))
+        }
+        scrollView = ScrollView(this).apply {
+            clipToPadding = false
+            addView(root)
+        }
+        shell.addView(scrollView, FrameLayout.LayoutParams(-1, -1))
 
         Logger.setContext(this)
         ThroughputTracker.init(this)
@@ -51,44 +75,69 @@ class MainActivity : Activity() {
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.rgb(56, 220, 111))
         })
+        val connectionCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
         statusView = TextView(this).apply {
             textSize = 16f
             setTextColor(Color.LTGRAY)
-            setPadding(0, dp(4), 0, dp(12))
+            setPadding(0, 0, 0, dp(8))
         }
-        root.addView(statusView)
-
+        connectionCard.addView(statusView)
         connectBtn = Button(this).apply {
             setOnClickListener { onConnect() }
             setTextColor(Color.BLACK)
-            setBackgroundColor(Color.rgb(56, 220, 111))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(56, 220, 111))
+                cornerRadius = dp(18).toFloat()
+            }
         }
-        root.addView(connectBtn)
+        connectionCard.addView(connectBtn)
+        applyGlass(connectionCard)
+        root.addView(connectionCard)
 
-        root.addView(TextView(this).apply {
+        val throughputCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        throughputCard.addView(TextView(this).apply {
             text = "THROUGHPUT"
             textSize = 14f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.rgb(56, 220, 111))
-            setPadding(0, dp(18), 0, dp(4))
+            setPadding(0, 0, 0, dp(4))
         })
         throughputView = TextView(this).apply {
             textSize = 16f
             setTextColor(Color.WHITE)
-            setPadding(0, 0, 0, dp(12))
         }
-        root.addView(throughputView)
+        throughputCard.addView(throughputView)
+        applyGlass(throughputCard)
+        root.addView(throughputCard)
 
-        root.addView(TextView(this).apply {
+        settingsAnchor = TextView(this).apply {
+            text = "VPN SETTINGS"
+            textSize = 14f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.rgb(56, 220, 111))
+            setPadding(0, dp(18), 0, dp(4))
+        }
+        root.addView(settingsAnchor)
+        val settingsPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        settingsPanel.addView(TextView(this).apply {
             text = "VPN protocol"
             textSize = 13f
             setTextColor(Color.LTGRAY)
-            setPadding(0, dp(10), 0, 0)
+            setPadding(0, 0, 0, dp(4))
         })
         protocolSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, Config.protocols)
         }
-        root.addView(protocolSpinner)
+        settingsPanel.addView(protocolSpinner)
 
         val c = Config.load(this)
         protocolSpinner.setSelection(Config.protocols.indexOf(c.protocol).coerceAtLeast(0))
@@ -99,9 +148,9 @@ class MainActivity : Activity() {
         addField(sshFields, "payload", "Payload (empty = none)", c.payload)
         addField(sshFields, "user", "SSH username", c.user)
         addField(sshFields, "pass", "SSH password", c.pass, password = true)
-        root.addView(sshFields)
+        settingsPanel.addView(sshFields)
 
-        root.addView(TextView(this).apply {
+        settingsPanel.addView(TextView(this).apply {
             text = "Server profile"
             textSize = 13f
             setTextColor(Color.LTGRAY)
@@ -116,8 +165,8 @@ class MainActivity : Activity() {
             gravity = android.view.Gravity.TOP
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
         }
-        root.addView(profileInput)
-        root.addView(Button(this).apply {
+        settingsPanel.addView(profileInput)
+        settingsPanel.addView(Button(this).apply {
             text = "Load profile file"
             setOnClickListener {
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -126,6 +175,8 @@ class MainActivity : Activity() {
                 }, 4)
             }
         })
+        applyGlass(settingsPanel)
+        root.addView(settingsPanel)
         protocolSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -143,9 +194,13 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(Button(this).apply { text = "Import"; setOnClickListener { onImport() } },
             LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(row)
+        settingsPanel.addView(row)
 
-        val logHead = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(16), 0, 0) }
+        val logsCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        val logHead = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         logHead.addView(TextView(this).apply {
             text = "Connection logs"
             textSize = 18f
@@ -155,15 +210,19 @@ class MainActivity : Activity() {
             text = "Clear"
             setOnClickListener { Logger.clear(); logView.text = "" }
         })
-        root.addView(logHead)
+        logsCard.addView(logHead)
 
         logView = TextView(this).apply {
             typeface = Typeface.MONOSPACE; textSize = 12f
             setTextColor(Color.LTGRAY)
             setTextIsSelectable(true)
             text = Logger.all().asReversed().joinToString("\n")
+            setPadding(0, dp(8), 0, 0)
         }
-        root.addView(logView)
+        logsCard.addView(logView)
+        applyGlass(logsCard)
+        logsAnchor = logsCard
+        root.addView(logsCard)
 
         root.addView(TextView(this).apply {
             text = "Built by Tanaka"
@@ -186,6 +245,41 @@ class MainActivity : Activity() {
                 }
             }
         })
+
+        val bottomTab = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+        }
+        applyGlass(bottomTab, 32)
+        val tabButtons = mutableListOf<TextView>()
+        fun selectTab(index: Int) {
+            tabButtons.forEachIndexed { i, tab ->
+                tab.setTextColor(if (i == index) Color.rgb(56, 220, 111) else Color.WHITE)
+            }
+        }
+        fun addTab(title: String, index: Int, action: () -> Unit) {
+            val tab = TextView(this).apply {
+                text = title
+                textSize = 14f
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    selectTab(index)
+                    action()
+                }
+            }
+            tabButtons.add(tab)
+            bottomTab.addView(tab, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+        addTab("VPN", 0) { scrollView.smoothScrollTo(0, 0) }
+        addTab("Settings", 1) { scrollView.smoothScrollTo(0, settingsAnchor.top) }
+        addTab("Logs", 2) { scrollView.smoothScrollTo(0, logsAnchor.top) }
+        selectTab(0)
+        val bottomParams = FrameLayout.LayoutParams(-1, dp(64), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        bottomParams.setMargins(dp(22), 0, dp(22), dp(18))
+        shell.addView(bottomTab, bottomParams)
 
         Logger.listener = { line ->
             runOnUiThread { logView.text = (line + "\n" + logView.text).take(8000) }
